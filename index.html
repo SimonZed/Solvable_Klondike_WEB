@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<!--
+  The page of the web version of Solvable Klondike.
+
+  Trunk reads this file, builds the game and its Web Worker, and writes the
+  finished site to `dist`. The page holds the canvas the game is drawn on and
+  its messages: loading, something failed, open in another tab, and window too
+  small. The game removes the first one when it starts, and shows the second one
+  when it stops. The page also makes sure that only one tab plays.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Solvable Klondike</title>
+  <meta name="description" content="Klondike solitaire where every deal can be won. Play in your browser, with nothing to install.">
+  <link data-trunk rel="icon" href="assets/favicon.png">
+  <link data-trunk rel="copy-dir" href="assets/deals">
+  <link data-trunk rel="copy-file" href="assets/fonts/OFL-Gelasio.txt">
+  <link data-trunk rel="copy-file" href="assets/fonts/LICENSE-DejaVu.txt">
+  <link data-trunk rel="copy-file" href="THIRD-PARTY-LICENSES.txt">
+  <link data-trunk rel="rust" data-bin="solvable-klondike" data-wasm-opt="0">
+  <link data-trunk rel="rust" data-type="worker" data-bin="worker" data-loader-shim data-wasm-opt="0">
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0f382a; }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+    .message {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 16px; padding: 24px;
+      background: #0f382a; color: #efd9a7; text-align: center;
+      font: 20px/1.5 Georgia, serif;
+    }
+    .message[hidden] { display: none; }
+    .message p { margin: 0; max-width: 34em; }
+    .message button {
+      padding: 8px 20px; font: inherit; cursor: pointer;
+      color: #0f382a; background: #efd9a7; border: 0; border-radius: 6px;
+    }
+    #small { display: none; }
+    @media (max-width: 699px), (max-height: 405px) { #small { display: flex; } }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="loading" class="message">
+    <p>Shuffling the cards…</p>
+    <noscript><p>Solvable Klondike is a solitaire card game where every deal can be won. It needs JavaScript to run.</p></noscript>
+  </div>
+  <div id="failure" class="message" hidden>
+    <p>The game could not run. It needs a recent browser with WebGL turned on.</p>
+    <button type="button" class="reload">Reload</button>
+  </div>
+  <div id="busy" class="message" hidden>
+    <p>The game is already open in another tab. Close that tab to play here.</p>
+    <button type="button" class="reload">Try again</button>
+  </div>
+  <div id="small" class="message"><p>Please enlarge the window. This game is made for a computer screen.</p></div>
+  <script>
+    for (const button of document.querySelectorAll(".reload")) {
+      button.addEventListener("click", () => location.reload());
+    }
+    // One tab at a time: true once this one holds the lock, false when another
+    // keeps it. A page being reloaded gives its lock back a little late, hence
+    // the few attempts. The lock is held until the page goes away.
+    const takeLock = () => new Promise((done) => {
+      navigator.locks.request("solvable-klondike", { ifAvailable: true }, (lock) => {
+        done(lock !== null);
+        return lock && new Promise(() => {});
+      }).catch(() => done(true));
+    });
+    window.onlyTab = (async () => {
+      if (!navigator.locks) return true;
+      for (let attempt = 0; attempt < 8; attempt++) {
+        if (await takeLock()) return true;
+        await new Promise((next) => setTimeout(next, 150));
+      }
+      return false;
+    })();
+    // Undo and redo belong to the game, not to the browser.
+    window.addEventListener("keydown", (event) => {
+      if (event.ctrlKey && !event.altKey && ["z", "y"].includes(event.key.toLowerCase())) {
+        event.preventDefault();
+      }
+    }, { capture: true });
+    // The game never starts at all: no WebAssembly, or a file did not load.
+    const failed = () => {
+      if (!document.getElementById("loading").hidden) {
+        document.getElementById("failure").hidden = false;
+      }
+    };
+    window.addEventListener("error", failed);
+    window.addEventListener("unhandledrejection", failed);
+  </script>
+</body>
+</html>

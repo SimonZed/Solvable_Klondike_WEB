@@ -1,0 +1,11 @@
+# Build settings of the web site. `trunk serve` runs it on this computer at
+# http://127.0.0.1:8080 and `trunk build` writes the finished site to `dist`.
+
+[build]
+release = true
+# Relative links, so the site works at any address, in a sub-folder too.
+public_url = "./"
+
+[serve]
+addresses = ["127.0.0.1"]
+port = 8080
