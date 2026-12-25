@@ -15,14 +15,6 @@ not made for phones.
 - The game in progress, the statistics, the won deals and the settings are kept
   in the browser. Erasing the site data erases them. One tab plays at a time.
 
-## Essayer le jeu sur ton ordinateur
-
-1. Double-clique sur `Jouer.bat`. La première fois, il prépare un petit serveur.
-2. Le jeu s'ouvre dans ton navigateur, à l'adresse http://127.0.0.1:8080.
-3. Pour arrêter, ferme la fenêtre noire.
-
-Ouvrir `index.html` par un double-clic ne fonctionne pas : le navigateur l'interdit.
-
 ## Build
 
 Once:
@@ -61,7 +53,7 @@ of the Web Worker.
 | `src/deal_request.rs` | Numbered, random and by-level deals |
 | other files in `src` | Rules, solver, pool, statistics, theme, music |
 | `assets/fonts` | Free fonts and their licences |
-| `tools/serve.rs`, `Jouer.bat` | Show the finished site on this computer |
+| `tools/serve.rs`, `Jouer.bat` | Show the finished site on this computer, after `trunk build` |
 
 ## Publish
 
