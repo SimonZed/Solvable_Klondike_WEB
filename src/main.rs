@@ -449,6 +449,21 @@ fn retire_won_deal(pool: &mut Pool, game: &Game) -> bool {
     game.won && game.number > 0 && pool.mark_won(game.number, game.state.draw)
 }
 
+/// How long the replacement of won deals waits after a search that found nothing.
+const REFILL_PAUSE: Duration = Duration::from_secs(5);
+
+/// The draw mode of the level with the most won deals to replace, or nothing
+/// when every level has as many deals as it started with.
+fn most_needed_draw(pool: &Pool) -> Option<u8> {
+    [DRAW_ONE, DRAW_THREE]
+        .into_iter()
+        .flat_map(|draw| (1..=5u8).map(move |level| (draw, level)))
+        .map(|(draw, level)| (level_size(draw, level).saturating_sub(pool.remaining(draw, level)), draw))
+        .filter(|(missing, _)| *missing > 0)
+        .max_by_key(|(missing, _)| *missing)
+        .map(|(_, draw)| draw)
+}
+
 /// How long a search may last without anything being said about it. Most answers
 /// take a few milliseconds, and "Checking" would flash at each move.
 const QUIET: Duration = Duration::from_millis(150);
@@ -576,6 +591,12 @@ struct KlondikeApp {
     new_deal_error: Option<String>,
     /// Checks the deal the player asked for.
     verifier: Helper,
+    /// Finds replacements for the won deals, in a worker of its own.
+    refiller: Helper,
+    /// Whether the pool may be missing deals: true until a look finds none.
+    refill_wanted: bool,
+    /// When the next search may start, after one that found nothing.
+    refill_at: Option<Instant>,
     pool_cursor: usize,
     toasts: Vec<Toast>,
     last_dark: bool,
@@ -620,6 +641,9 @@ impl KlondikeApp {
             number_text: String::new(),
             new_deal_error: None,
             verifier: Helper::default(),
+            refiller: Helper::default(),
+            refill_wanted: true,
+            refill_at: None,
             // A random start, so each launch does not deal the same cards.
             pool_cursor: (new_random_seed() >> 32) as usize,
             toasts: Vec::new(),
@@ -710,6 +734,8 @@ impl KlondikeApp {
         self.pool.reset();
         self.pool.save();
         self.bank = Bank::default();
+        self.refiller.cancel();
+        self.refill_wanted = false;
         self.profile.reset_statistics();
         self.profile.save();
         self.modal = Modal::None;
@@ -786,6 +812,40 @@ impl KlondikeApp {
         }
     }
 
+    /// Replace the deals the player has won, one search at a time, as the desktop
+    /// game does: a solvable deal is kept when its level is missing one.
+    fn refill_pool(&mut self) {
+        if let Some(result) = self.refiller.answer::<DealOutcome>() {
+            match result {
+                Ok(DealOutcome { item, .. }) => {
+                    let (draw, level) = (item.draw, item.level);
+                    if self.pool.remaining(draw, level) < level_size(draw, level)
+                        && self.pool.insert(item)
+                    {
+                        self.pool.save();
+                    }
+                }
+                Err(_) => {
+                    self.refill_at = Some(Instant::now() + REFILL_PAUSE);
+                    self.ctx.request_repaint_after(REFILL_PAUSE);
+                }
+            }
+        }
+        if !self.refill_wanted
+            || self.refiller.is_busy()
+            || self.refill_at.is_some_and(|at| Instant::now() < at)
+        {
+            return;
+        }
+        let Some(draw) = most_needed_draw(&self.pool) else {
+            self.refill_wanted = false;
+            return;
+        };
+        let ctx = self.ctx.clone();
+        let request = WorkerRequest::Deal(DealRequest::Random { draw });
+        self.refiller.ask(&request, move || ctx.request_repaint());
+    }
+
     fn handle_win(&mut self) {
         let Some(game) = &mut self.game else {
             return;
@@ -795,6 +855,7 @@ impl KlondikeApp {
         }
         if retire_won_deal(&mut self.pool, game) {
             self.pool.save();
+            self.refill_wanted = true;
         }
         if game.recorded {
             return;
@@ -2412,8 +2473,8 @@ impl KlondikeApp {
         });
     }
 
-    /// How many verified deals are ready per draw mode and level, and what the
-    /// background solver is doing about it. Shown in the Settings dialog.
+    /// How many verified deals are ready per draw mode and level. Won deals are
+    /// replaced in the background. Shown in the Settings dialog.
     fn pool_panel(&mut self, ui: &mut Ui, p: &Palette) {
         let levels = |draw: u8| {
             [1u8, 2, 3, 4, 5].map(|level| (self.pool.remaining(draw, level), level_size(draw, level)))
@@ -2451,7 +2512,7 @@ impl KlondikeApp {
             }
             ui.add_space(2.0);
             ui.label(theme::body(
-                "How many prepared deals are left at each level. A deal leaves when you win it.",
+                "How many deals are ready at each level. A deal you win is replaced in the background.",
                 10.0,
                 p.muted,
             ));
@@ -3432,6 +3493,7 @@ impl eframe::App for KlondikeApp {
         fit_to_page(ctx);
         self.poll_bank();
         self.poll_deal();
+        self.refill_pool();
         if storage::take_failure() {
             self.toast("This browser does not let the game keep your progress.", ToastKind::Warn);
         }
@@ -3997,5 +4059,20 @@ mod board_tests {
                 Some((&after, selected, area.center())),
             );
         });
+    }
+}
+
+#[cfg(test)]
+mod refill_tests {
+    use super::*;
+
+    #[test]
+    fn a_won_deal_is_asked_to_be_replaced() {
+        let mut pool = Pool::default();
+        pool.import_starter();
+        assert_eq!(most_needed_draw(&pool), None);
+        let won = bank::numbers(DRAW_THREE, 4)[0];
+        assert!(pool.mark_won(won, DRAW_THREE));
+        assert_eq!(most_needed_draw(&pool), Some(DRAW_THREE));
     }
 }

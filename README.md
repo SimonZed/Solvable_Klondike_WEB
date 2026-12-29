@@ -10,7 +10,8 @@ computer, with nothing to install. It needs a recent browser with WebGL. It is
 not made for phones.
 
 - 2,500 prepared deals, 250 for each level of draw one and draw three, on top of
-  the 45 of the starter pack. Every solution was replayed to a win.
+  the 45 of the starter pack. Every solution was replayed to a win. A deal you win
+  is replaced in the background.
 - Deals by number or at random are solved on request before they are offered.
 - The game in progress, the statistics, the won deals and the settings are kept
   in the browser. Erasing the site data erases them. One tab plays at a time.
