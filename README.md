@@ -5,7 +5,7 @@ be won. It is the Rust and egui
 [desktop game](https://github.com/SimonZed/Solvable_Klondike), built as
 WebAssembly. The site is made of plain files: no server program, no account.
 
-**[Play now](https://simonzed.github.io/Solvable_Klondike_WEB/)** — on a
+**[Play now](https://solvableklondike.com/klondike/)** — on a
 computer, with nothing to install. It needs a recent browser with WebGL. It is
 not made for phones.
 
